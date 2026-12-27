@@ -15,10 +15,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: AnswerDotAI/workflows/sccache@master
         with:
           r2-url: ${{ secrets.SCCACHE_R2 }}
       - run: cargo test
+      - run: cargo check --target wasm32-unknown-unknown
+      - run: |
+          printf '\n[dev-dependencies]\nserde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }\n' >> Cargo.toml
+          cargo test
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')

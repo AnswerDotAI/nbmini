@@ -1,0 +1,13 @@
+[package]
+name = "nbmini"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Minimal Jupyter notebook (nbformat) I/O, output rendering, and directive utilities in pure Rust"
+repository = "https://github.com/AnswerDotAI/nbmini"
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]

@@ -1,7 +1,6 @@
 use nbmini::directives::{is_exported, meta_exported, nbdev_exported, parse_directive, strip_directives};
 use nbmini::output::{
-    RenderMode, TEXT_MAX, apply_out_msg, fenced, image_payload, keep_ends, normalize_text_latex, render, render_md, render_outputs_ai, render_text,
-    render_with, stored, strip_ansi,
+    RenderMode, TEXT_MAX, apply_out_msg, fenced, image_payload, keep_ends, normalize_text_latex, render, render_md, render_text, render_with, stored, strip_ansi
 };
 use nbmini::{
     ancestor_indices, conform_cell, decode_ws_frame, empty_notebook, encode_ws_frame, heading_level, heading_line, is_truthy, nb_lang, nb_to_bytes,
@@ -234,7 +233,6 @@ fn output_accumulation_primitives_and_rendering() {
     ];
     assert_eq!(render_text(&doc_outs, false, false), "<stdout>\none\ntwo\n</stdout>\n<execute_result mime=\"text/latex\">\n$a$\n</execute_result>");
     assert_eq!(render_md(&doc_outs, false), "![](data:image/png;base64,AABB)\n\n```output\none\ntwo\n```\n\n$a$");
-    assert_eq!(render_outputs_ai(&doc_outs, false), "\none\ntwo\n\n\\(a\\)");
 }
 
 #[test]

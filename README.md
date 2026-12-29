@@ -4,7 +4,7 @@ Minimal Jupyter notebook (`nbformat`) I/O, `#|` directives, Markdown section hie
 
 `nbmini` depends only on `serde` and `serde_json` and compiles for `wasm32-unknown-unknown`. It leaves `serde_json` features (`preserve_order`, `arbitrary_precision`) to downstream crates.
 
-Includes Answer.AI / Solveit notebook conventions (`solveit_ai`, `nbdev`, `𝍁` full-output markers, `"markdown"` streams, and `aidialog`-compatible `render_outputs_ai`).
+Includes Answer.AI / Solveit notebook conventions (`solveit_ai`, `nbdev`, `𝍁` full-output markers, and `"markdown"` streams).
 
 ## Usage
 
@@ -31,7 +31,7 @@ assert_eq!(parsed.cells[0].id, "c1");
 
 - `nb` (re-exported at crate root): multiline text (`text_str`, `try_text_str`, `set_source`), canonical 1-space sorted JSON (`nb_to_bytes`), cell normalization (`normalize_cell_text`, `conform_cell`), JSON truthiness (`is_truthy`), ID repair (`repair_ids`), Markdown section hierarchy (`heading_line`, `heading_level`, `section_range`, `ancestor_indices`), and image-skipping read-only parsing (`parse_notebook`, `ParsedNb`, `ParsedCell`).
 - `directives`: `#|` directive parsing (`parse_directive`, `strip_directives`) and export checks (`meta_exported`, `is_exported`, `nbdev_exported`).
-- `output`: live `iopub` accumulation (`apply_out_msg`), chronological model/MCP rendering (`render`, `render_with`, `stored`, `Rendered`, `RenderMode`, `TEXT_MIMES`, `IMG_MIMES`, `TEXT_MAX`), document rendering (`render_text`, `render_md`, `render_outputs_ai`), and output primitives (`first_mime`, `strip_ansi`, `image_payload`, `keep_ends`, `normalize_text_latex`, `fenced`).
+- `output`: live `iopub` accumulation (`apply_out_msg`), chronological model/MCP rendering (`render`, `render_with`, `stored`, `Rendered`, `RenderMode`, `TEXT_MIMES`, `IMG_MIMES`, `TEXT_MAX`), document rendering (`render_text`, `render_md`), and output primitives (`first_mime`, `strip_ansi`, `image_payload`, `keep_ends`, `normalize_text_latex`, `fenced`).
 - `ws` (re-exported at crate root): Jupyter v1 WebSocket binary frame encoding and decoding (`encode_ws_frame`, `decode_ws_frame`).
 
 ## Development

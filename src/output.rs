@@ -357,11 +357,3 @@ pub fn render_md(outputs: &[Value], html1st: bool) -> String {
     flush(&mut buf, &mut parts);
     parts.join("\n\n")
 }
-
-/// Plain-text rendering of stored outputs for AI context, matching `aidialog.dialog.render_outputs_ai`.
-pub fn render_outputs_ai(outputs: &[Value], dollars: bool) -> String {
-    collect_outs(outputs, false, false, false).into_iter().map(|(_, mime, d)| match mime {
-        "text/plain" => strip_ansi(&d), "text/html" | "text/markdown" => d, "text/latex" => normalize_text_latex(&d, dollars),
-        "application/javascript" => format!("<script>{d}</script>"), _ => String::new()
-    }).collect::<Vec<_>>().join("\n")
-}

@@ -1,10 +1,10 @@
-use nbmini::directives::{is_exported, meta_exported, nbdev_exported, parse_directive, strip_directives};
+use nbmini::directives::{dir_tag, is_exported, meta_exported, nbdev_exported, parse_directive, strip_directives};
 use nbmini::output::{
     RenderMode, TEXT_MAX, apply_out_msg, fenced, image_payload, keep_ends, normalize_text_latex, render, render_md, render_text, render_with, stored, strip_ansi
 };
 use nbmini::{
-    ancestor_indices, conform_cell, decode_ws_frame, empty_notebook, encode_ws_frame, heading_level, heading_line, is_truthy, nb_lang, nb_to_bytes,
-    normalize_cell_text, parse_notebook, repair_ids, section_range, set_source, text_str, try_text_str,
+    ancestor_indices, cell_pos, cells_by_id, conform_cell, decode_ws_frame, empty_notebook, encode_ws_frame, heading_level, heading_line, is_truthy,
+    merge_notebooks, nb_lang, nb_to_bytes, normalize_cell_text, parse_notebook, repair_ids, section_range, set_source, text_str, try_text_str,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -101,13 +101,18 @@ fn parse_notebook_and_section_hierarchy() {
     assert_eq!(heading_line("####### seven"), None);
     assert_eq!(heading_level("# _ok"), 1);
 
-    let levels = [1, 0, 2, 0, 3, 2, 1];
-    assert_eq!(section_range(&levels, 0), 0..6);
-    assert_eq!(section_range(&levels, 2), 2..5);
-    assert_eq!(section_range(&levels, 1), 1..2);
-    assert_eq!(ancestor_indices(&levels, 4), vec![0, 2]);
-    assert_eq!(ancestor_indices(&levels, 3), vec![0, 2]);
-    assert_eq!(ancestor_indices(&levels, 6), Vec::<usize>::new());
+    let md = |id, s: Value| json!({"id": id, "cell_type": "markdown", "source": s});
+    let cells = [
+        md("h1", "# Top".into()), json!({"id": "c1", "cell_type": "code", "source": "# Not markdown"}), md("h2", json!(["\n#| hide\n", "## Sub\nbody"])),
+        json!({"id": "p1", "cell_type": "markdown", "source": "# Prompt", "metadata": {"solveit_ai": true}}), md("h3", "### Leaf".into()),
+        md("h4", "## Sibling".into()), md("h5", "# Next".into()),
+    ];
+    assert_eq!((cell_pos(&cells, "h2"), cell_pos(&cells, ""), cell_pos(&cells, "missing")), (Some(2), None, None));
+    assert_eq!((section_range(&cells, 0), section_range(&cells, 2), section_range(&cells, 1), section_range(&cells, 9)), (0..6, 2..5, 1..2, 0..0));
+    assert_eq!(
+        (ancestor_indices(&cells, 4), ancestor_indices(&cells, 3), ancestor_indices(&cells, 6), ancestor_indices(&cells, 9)),
+        (vec![0, 2], vec![0, 2], Vec::new(), Vec::new())
+    );
 }
 
 #[test]
@@ -137,6 +142,29 @@ fn directives_and_export_detection() {
     assert!(!nbdev_exported(&BTreeMap::new(), "%%time\n#| exporti\nx = 1", false));
     assert!(nbdev_exported(&BTreeMap::new(), "%%time\n#| exporti\nx = 1", true));
     assert!(nbdev_exported(&BTreeMap::new(), "%%time\n#| export\nx = 1", false));
+
+    assert_eq!((dir_tag(&json!({})), dir_tag(&json!({"metadata": {"nbdev": {"ignored": [1]}}}))), (String::new(), String::new()));
+    assert_eq!(
+        dir_tag(&json!({"metadata": {"nbdev": {"export": "utils", "eval": false, "hide": true, "bare": "", "flag": "true", "n": 2, "skip": null}}})),
+        "[bare eval=false export=utils flag hide n=2]"
+    );
+}
+
+#[test]
+fn cell_indexing_and_three_way_merge() {
+    let mk = |cells: &[(&str, &str)], x: i64, y: i64| {
+        let cells: Vec<_> = cells.iter().map(|(id, s)| json!({"id": id, "source": s})).collect();
+        json!({"cells": cells, "metadata": {"k": {"x": x, "y": y}}, "nbformat": 4})
+    };
+    let (base, ours, theirs) = (mk(&[("a", "1"), ("b", "2")], 1, 2), mk(&[("a", "1a"), ("b", "2")], 10, 2), mk(&[("b", "2b"), ("a", "1"), ("c", "3")], 1, 20));
+    let (ids, by_id) = cells_by_id(&base).unwrap();
+    assert_eq!((ids, by_id["b"]["source"].as_str()), (vec!["a", "b"], Some("2")));
+    for bad in [json!({"cells": [{"id": "a"}, {"id": "a"}]}), json!({"cells": [{}]}), json!({"cells": [{"id": ""}]})] { assert!(cells_by_id(&bad).is_none()); }
+    assert_eq!(merge_notebooks(&base, &ours, &theirs).unwrap(), mk(&[("b", "2b"), ("a", "1a"), ("c", "3")], 10, 20));
+    for (o, t) in [
+        (&ours, &mk(&[("a", "1b"), ("b", "2")], 1, 2)), (&ours, &mk(&[("a", "1"), ("b", "2")], 99, 2)), (&mk(&[("b", "2"), ("a", "1")], 1, 2), &theirs),
+        (&ours, &mk(&[("b", "2")], 1, 2)),
+    ] { assert!(merge_notebooks(&base, o, t).is_none()); }
 }
 
 #[test]

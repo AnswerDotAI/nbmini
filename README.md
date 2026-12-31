@@ -29,8 +29,8 @@ assert_eq!(parsed.cells[0].id, "c1");
 
 ## Modules
 
-- `nb` (re-exported at crate root): multiline text (`text_str`, `try_text_str`, `set_source`), canonical 1-space sorted JSON (`nb_to_bytes`), cell normalization (`normalize_cell_text`, `conform_cell`), JSON truthiness (`is_truthy`), ID repair (`repair_ids`), Markdown section hierarchy (`heading_line`, `heading_level`, `section_range`, `ancestor_indices`), and image-skipping read-only parsing (`parse_notebook`, `ParsedNb`, `ParsedCell`).
-- `directives`: `#|` directive parsing (`parse_directive`, `strip_directives`) and export checks (`meta_exported`, `is_exported`, `nbdev_exported`).
+- `nb` (re-exported at crate root): multiline text (`text_str`, `try_text_str`, `set_source`), canonical 1-space sorted JSON (`nb_to_bytes`), cell normalization (`normalize_cell_text`, `conform_cell`), JSON truthiness (`is_truthy`), ID repair (`repair_ids`), cell lookup (`cell_pos`, `cells_by_id`), 3-way merge (`merge_notebooks`), Markdown section hierarchy (`heading_line`, `heading_level`, `cell_heading_level`, `section_range`, `ancestor_indices`), and image-skipping read-only parsing (`parse_notebook`, `ParsedNb`, `ParsedCell`).
+- `directives`: `#|` directive parsing (`parse_directive`, `strip_directives`), metadata tag formatting (`dir_tag`), and export checks (`meta_exported`, `is_exported`, `nbdev_exported`).
 - `output`: live `iopub` accumulation (`apply_out_msg`), chronological model/MCP rendering (`render`, `render_with`, `stored`, `Rendered`, `RenderMode`, `TEXT_MIMES`, `IMG_MIMES`, `TEXT_MAX`), document rendering (`render_text`, `render_md`), and output primitives (`first_mime`, `strip_ansi`, `image_payload`, `keep_ends`, `normalize_text_latex`, `fenced`).
 - `ws` (re-exported at crate root): Jupyter v1 WebSocket binary frame encoding and decoding (`encode_ws_frame`, `decode_ws_frame`).
 

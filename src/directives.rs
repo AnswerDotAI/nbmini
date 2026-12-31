@@ -56,3 +56,16 @@ pub fn is_exported(cell: &Value) -> bool { meta_exported(cell) || has_export_dir
 pub fn nbdev_exported(nbdev: &BTreeMap<String, String>, source: &str, include_internal: bool) -> bool {
     nbdev.iter().any(|(k, v)| is_export_key(k, include_internal) && flag_str(v)) || has_export_directive(source, include_internal)
 }
+
+/// Compact `[k k=v]` tag for `cell["metadata"]["nbdev"]` directives sorted by key, or `""` when none are present.
+pub fn dir_tag(cell: &Value) -> String {
+    let Some(map) = cell["metadata"]["nbdev"].as_object() else { return String::new() };
+    let mut entries: Vec<_> = map.iter().collect();
+    entries.sort_by_key(|(k, _)| *k);
+    let parts: Vec<_> = entries.into_iter().filter_map(|(k, v)| match v {
+        Value::Bool(true) => Some(k.clone()), Value::Bool(false) => Some(format!("{k}=false")),
+        Value::String(s) => Some(if s.is_empty() || s == "true" { k.clone() } else { format!("{k}={s}") }), Value::Number(n) => Some(format!("{k}={n}")),
+        _ => None
+    }).collect();
+    if parts.is_empty() { String::new() } else { format!("[{}]", parts.join(" ")) }
+}

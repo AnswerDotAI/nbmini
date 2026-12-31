@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 /// Multiline `nbformat` text (a JSON string or array of strings) joined into one string.
@@ -123,21 +123,73 @@ pub fn heading_line(source: &str) -> Option<(usize, &str)> {
 /// Heading level (`1..=6`) from `heading_line`, or `0` when the cell does not start with a heading.
 pub fn heading_level(source: &str) -> usize { heading_line(source).map_or(0, |(lvl, _)| lvl) }
 
-/// Range covering a heading cell at `idx` and its descendant cells; a non-heading (level `0`) selects only `idx..idx + 1`.
-pub fn section_range(levels: &[usize], idx: usize) -> Range<usize> {
-    if levels[idx] == 0 { return idx..idx + 1; }
-    let end = (idx + 1..levels.len()).find(|&i| levels[i] > 0 && levels[i] <= levels[idx]).unwrap_or(levels.len());
+/// Zero-based index of the first cell with non-empty `id`.
+pub fn cell_pos(cells: &[Value], id: &str) -> Option<usize> { (!id.is_empty()).then(|| cells.iter().position(|c| c["id"].as_str() == Some(id))).flatten() }
+
+/// The notebook's cell IDs in order and its cells keyed by ID. Returns `None` if `cells` is not an array or any cell ID is missing, empty, or repeated.
+pub fn cells_by_id(nb: &Value) -> Option<(Vec<&str>, HashMap<&str, &Value>)> {
+    let cells = nb["cells"].as_array()?;
+    let ids: Vec<_> = cells.iter().map(|c| c["id"].as_str().filter(|s| !s.is_empty())).collect::<Option<_>>()?;
+    let map: HashMap<_, _> = ids.iter().copied().zip(cells.iter()).collect();
+    (map.len() == ids.len()).then_some((ids, map))
+}
+
+fn merge3<T: PartialEq>(base: T, ours: T, theirs: T) -> Option<T> {
+    if ours == theirs || theirs == base { Some(ours) } else { (ours == base).then_some(theirs) }
+}
+
+fn merge_objects(base: &Map<String, Value>, ours: &Map<String, Value>, theirs: &Map<String, Value>, skip: Option<&str>) -> Option<Map<String, Value>> {
+    let keys: BTreeSet<&String> = base.keys().chain(ours.keys()).chain(theirs.keys()).filter(|k| Some(k.as_str()) != skip).collect();
+    let mut out = Map::new();
+    for k in keys {
+        let sides = (base.get(k), ours.get(k), theirs.get(k));
+        let chosen = match (merge3(sides.0, sides.1, sides.2), sides) {
+            (Some(v), _) => v.cloned(),
+            (None, (Some(Value::Object(b)), Some(Value::Object(o)), Some(Value::Object(t)))) => Some(merge_objects(b, o, t, None)?.into()), _ => return None
+        };
+        if let Some(v) = chosen { out.insert(k.clone(), v); }
+    }
+    Some(out)
+}
+
+/// Cell-level 3-way merge from `base`. Keeps disjoint cell and metadata edits and one side's cell order; returns `None` on conflicts or invalid cell IDs.
+pub fn merge_notebooks(base: &Value, ours: &Value, theirs: &Value) -> Option<Value> {
+    let mut merged = merge_objects(base.as_object()?, ours.as_object()?, theirs.as_object()?, Some("cells"))?;
+    let ((b_ids, b), (o_ids, o), (t_ids, t)) = (cells_by_id(base)?, cells_by_id(ours)?, cells_by_id(theirs)?);
+    let all: BTreeSet<&str> = b_ids.iter().chain(&o_ids).chain(&t_ids).copied().collect();
+    let mut kept = HashMap::new();
+    for id in all { if let Some(cell) = merge3(b.get(id), o.get(id), t.get(id))? { kept.insert(id, *cell); } }
+    let ids = merge3(b_ids, o_ids, t_ids)?;
+    if ids.len() != kept.len() { return None; }
+    let cells: Vec<_> = ids.iter().map(|id| kept.get(id).map(|c| (*c).clone())).collect::<Option<_>>()?;
+    merged.insert("cells".into(), cells.into());
+    Some(merged.into())
+}
+
+/// Heading level (`1..=6`) for a non-prompt Markdown cell, or `0` otherwise.
+pub fn cell_heading_level(cell: &Value) -> usize {
+    if is_truthy(&cell["metadata"]["solveit_ai"]) || cell["cell_type"].as_str() != Some("markdown") { return 0; }
+    match &cell["source"] { Value::String(s) => heading_level(s), _ => heading_level(&text_str(&cell["source"])) }
+}
+
+/// Range covering a Markdown heading cell at `idx` and its descendant cells; a non-heading selects `idx..idx + 1`, out-of-bounds returns `0..0`.
+pub fn section_range(cells: &[Value], idx: usize) -> Range<usize> {
+    let Some(level) = cells.get(idx).map(cell_heading_level) else { return 0..0; };
+    if level == 0 { return idx..idx + 1; }
+    let end = (idx + 1..cells.len()).find(|&i| (1..=level).contains(&cell_heading_level(&cells[i]))).unwrap_or(cells.len());
     idx..end
 }
 
-/// Enclosing heading indices for `idx`, outermost first, excluding `idx`.
-pub fn ancestor_indices(levels: &[usize], idx: usize) -> Vec<usize> {
-    let mut level = if levels[idx] == 0 { usize::MAX } else { levels[idx] };
-    let mut parents = Vec::new();
+/// Enclosing Markdown heading indices for `idx`, outermost first, excluding `idx`.
+pub fn ancestor_indices(cells: &[Value], idx: usize) -> Vec<usize> {
+    let Some(start) = cells.get(idx).map(cell_heading_level) else { return Vec::new(); };
+    let (mut level, mut parents) = (if start == 0 { usize::MAX } else { start }, Vec::new());
     for i in (0..idx).rev() {
-        if levels[i] > 0 && levels[i] < level {
+        let l = cell_heading_level(&cells[i]);
+        if (1..level).contains(&l) {
             parents.push(i);
-            level = levels[i];
+            level = l;
+            if level == 1 { break; }
         }
     }
     parents.reverse();
